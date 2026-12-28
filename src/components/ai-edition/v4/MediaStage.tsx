@@ -8,6 +8,7 @@ import type { AxcutAsset, AxcutTranscript, TranscriptLanguageCode } from "@/lib/
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import {
 	useAssetTranscriptions,
+	useTranscriptionModelTier,
 	useTranscriptionStore,
 } from "@/lib/ai-edition/store/transcriptionStore";
 import { isStillAsset } from "@/lib/ai-edition/timeline/clip-parts";
@@ -24,6 +25,7 @@ import {
 	transcriptionFailureHintKey,
 } from "@/lib/ai-edition/transcription/status";
 import { formatBytes } from "@/utils/formatBytes";
+import type { WhisperModelTier } from "../../../../electron/stt/transcriptionContract";
 import {
 	TranscriptionProgressBar,
 	TranscriptionStatusDot,
@@ -77,6 +79,10 @@ export function MediaStage({
 	// and lets the user force a re-run in another language.
 	const transcriptions = useAssetTranscriptions();
 	const requestTranscription = useTranscriptionStore((s) => s.request);
+	// Which Whisper model the next transcription (background or manual) runs on.
+	// Sits beside "Regenerate as": both feed the same button, and a tier switch
+	// without a re-run changes nothing the user can see.
+	const { tier: modelTier, setTier: setModelTier } = useTranscriptionModelTier();
 	const transcriptionLabel = useTranscriptionLabel();
 	const [query, setQuery] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -446,6 +452,38 @@ export function MediaStage({
 											}}
 										/>
 									</label>
+
+									<div style={{ marginBottom: 12 }}>
+										<div
+											style={{
+												fontSize: 12.5,
+												fontWeight: 600,
+												color: "var(--fg-2)",
+												marginBottom: 6,
+											}}
+										>
+											{t("mediaStage.recognitionModel")}
+										</div>
+										<select
+											value={modelTier}
+											onChange={(e) => setModelTier(e.target.value as WhisperModelTier)}
+											style={{
+												width: "100%",
+												height: 36,
+												padding: "0 10px",
+												borderRadius: 9,
+												border: "1px solid var(--border)",
+												background: "var(--surface-2)",
+												color: "var(--fg)",
+												fontSize: 12.5,
+												fontWeight: 500,
+												outline: "none",
+											}}
+										>
+											<option value="small">{t("mediaStage.modelTierSmall")}</option>
+											<option value="large-v3-turbo">{t("mediaStage.modelTierTurbo")}</option>
+										</select>
+									</div>
 
 									<div style={{ marginBottom: 12 }}>
 										<div

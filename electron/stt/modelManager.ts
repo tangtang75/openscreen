@@ -5,6 +5,9 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { renameWithRetry } from "../atomic-rename";
+import { DEFAULT_WHISPER_MODEL_TIER, type WhisperModelTier } from "./transcriptionContract";
+
+export { DEFAULT_WHISPER_MODEL_TIER } from "./transcriptionContract";
 
 /**
  * Manages the lifetime of the on-disk model artifact used by the STT stack.
@@ -15,8 +18,11 @@ import { renameWithRetry } from "../atomic-rename";
  * `ggml-org/whisper.cpp` on HuggingFace is a different, access-gated repo
  * and returns 401 on every file including README.md — confirmed by curl).
  * whisper.cpp bakes precision into the file, so
- * there is no runtime `--int8` flag; OpenScreen ships the q8_0 quantized
- * `small` multilingual model by default.
+ * there is no runtime `--int8` flag. OpenScreen ships two tiers of the
+ * multilingual model, `WHISPER_MODEL_TIERS`: the q8_0 quantized `small`
+ * (the default — fastest, smallest download) and the q5_0 quantized
+ * `large-v3-turbo` (opt-in — roughly half the word error rate on Chinese,
+ * at a larger download and a slower CPU path).
  *
  * The file is verified by SHA-256 and written atomically (via .partial rename)
  * to prevent partial downloads from being treated as complete.
@@ -66,6 +72,41 @@ const MODEL_FILE = "ggml-small-q8_0.bin";
 // LFS oid for MODEL_FILE is exactly the digest below.
 const MODEL_REVISION = "5359861c739e955e79d9a303bcbc70fb988958b1";
 
+const TURBO_FILE = "ggml-large-v3-turbo-q5_0.bin";
+
+/**
+ * The shipped Whisper model tiers. Both resolve from the SAME pinned revision,
+ * so each `expectedSha256` is an invariant exactly like the small model's.
+ *
+ * ponytail: the turbo entry's `approximateBytes` is the file's exact size
+ * (574,041,195), not a rounded estimate — it is the download progress bar's
+ * denominator, and a 200 MB lie on a 574 MB file reads as a stuck bar.
+ */
+export const WHISPER_MODEL_TIERS: Record<WhisperModelTier, SttModelFile> = {
+	small: {
+		name: MODEL_FILE,
+		url: `${MODEL_BASE}/${MODEL_REPO}/resolve/${MODEL_REVISION}/${MODEL_FILE}`,
+		expectedSha256: "49C8FB02B65E6049D5FA6C04F81F53B867B5EC9540406812C643F177317F779F",
+		approximateBytes: 264_000_000,
+	},
+	"large-v3-turbo": {
+		name: TURBO_FILE,
+		url: `${MODEL_BASE}/${MODEL_REPO}/resolve/${MODEL_REVISION}/${TURBO_FILE}`,
+		expectedSha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+		approximateBytes: 574_041_195,
+	},
+};
+
+/**
+ * Coerce a wire value into a shipped tier. Unknown values fall back to the
+ * default rather than throwing: the request crosses IPC from renderers (and the
+ * MCP surface) that may pre-date or post-date the tiers this build knows, and
+ * transcription on the default model beats no transcription at all.
+ */
+export function whisperModelTierFrom(value: unknown): WhisperModelTier {
+	return value === "small" || value === "large-v3-turbo" ? value : DEFAULT_WHISPER_MODEL_TIER;
+}
+
 const VAD_REPO = "ggml-org/whisper-vad";
 const VAD_FILE = "ggml-silero-v6.2.0.bin";
 const VAD_REVISION = "9ffd54a1e1ee413ddf265af9913beaf518d1639b";
@@ -74,14 +115,11 @@ export const STT_MODELS: Record<SttModelId, SttModelDescriptor> = {
 	whisper: {
 		cacheDir: "whisper-ggml",
 		repoId: MODEL_REPO,
-		files: [
-			{
-				name: MODEL_FILE,
-				url: `${MODEL_BASE}/${MODEL_REPO}/resolve/${MODEL_REVISION}/${MODEL_FILE}`,
-				expectedSha256: "49C8FB02B65E6049D5FA6C04F81F53B867B5EC9540406812C643F177317F779F",
-				approximateBytes: 264_000_000,
-			},
-		],
+		// The SAME object WHISPER_MODEL_TIERS.small holds, not a copy: one source
+		// of truth for the default tier's file, so a digest swapped on the
+		// descriptor (as the tests do, and a future re-pin would) is the digest
+		// the tier table checks.
+		files: [WHISPER_MODEL_TIERS.small],
 	},
 	"silero-vad": {
 		cacheDir: "whisper-ggml",
@@ -185,9 +223,12 @@ export async function ensureAligner(opts: {
 	return filePath;
 }
 
-export function modelPaths(baseDir: string): Record<SttModelId, string> {
+export function modelPaths(
+	baseDir: string,
+	whisperTier: WhisperModelTier = DEFAULT_WHISPER_MODEL_TIER,
+): Record<SttModelId, string> {
 	return {
-		whisper: path.join(baseDir, STT_MODELS.whisper.cacheDir, MODEL_FILE),
+		whisper: path.join(baseDir, STT_MODELS.whisper.cacheDir, WHISPER_MODEL_TIERS[whisperTier].name),
 		"silero-vad": path.join(baseDir, STT_MODELS["silero-vad"].cacheDir, VAD_FILE),
 	};
 }
@@ -393,6 +434,12 @@ export interface EnsureModelsOptions {
 	baseDir: string;
 	/** Models to ensure; defaults to all (`whisper`, `silero-vad`). */
 	only?: SttModelId[];
+	/**
+	 * Which Whisper tier the `whisper` slot resolves to; defaults to the default
+	 * tier. Only the chosen tier is ever downloaded — an unused tier costs the
+	 * user nothing on disk until they ask for it.
+	 */
+	whisperTier?: WhisperModelTier;
 	onProgress?: (event: {
 		id: SttModelId;
 		file: string;
@@ -406,16 +453,17 @@ export interface EnsureModelsOptions {
 
 /** Ensure the GGML model files are present locally; downloads with progress + retry. */
 export async function ensureModels(opts: EnsureModelsOptions): Promise<void> {
+	const tier = opts.whisperTier ?? DEFAULT_WHISPER_MODEL_TIER;
 	const targets = (opts.only ?? (["whisper", "silero-vad"] as SttModelId[])).map((id) => ({
 		id,
 		descriptor: STT_MODELS[id],
-		filePath: modelPaths(opts.baseDir)[id],
+		filePath: modelPaths(opts.baseDir, tier)[id],
 	}));
 
 	for (const { id, descriptor, filePath } of targets) {
 		await mkdir(path.dirname(filePath), { recursive: true });
 
-		const file = descriptor.files[0];
+		const file = id === "whisper" ? WHISPER_MODEL_TIERS[tier] : descriptor.files[0];
 		await ensureFile(filePath, file.url, file.expectedSha256, {
 			onProgress: (bytes) =>
 				opts.onProgress?.({

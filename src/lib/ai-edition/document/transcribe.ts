@@ -7,6 +7,7 @@
 
 import { transcribeSourceFileToSegments } from "@/lib/captioning";
 import type { SttRendererStatus } from "@/lib/captioning/transcribe";
+import type { WhisperModelTier } from "../../../../electron/stt/transcriptionContract";
 import type { AxcutDocument, AxcutTranscript } from "../schema";
 import { transcriptFromSegments } from "../transcription/fromStt";
 
@@ -31,6 +32,8 @@ export interface TranscribeStatus {
 
 export interface TranscribeAssetOptions {
 	language?: string;
+	/** Which Whisper model to run; omit for the app's default tier. */
+	model?: WhisperModelTier;
 	onStatus?: (status: TranscribeStatus) => void;
 	signal?: AbortSignal;
 }
@@ -88,6 +91,7 @@ export async function transcribeAsset(
 		signal: options.signal,
 		language: forcedLanguage,
 		prompt,
+		...(options.model ? { model: options.model } : {}),
 		onStatus: forwardStatus,
 	});
 

@@ -48,7 +48,8 @@
 		"saveDiagnostics": "ذخیرهٔ اطلاعات عیب‌یابی",
 		"starOnGithub": "ستاره دادن در GitHub",
 		"permissions": "مجوزها…",
-		"closeNotification": "بستن اعلان"
+		"closeNotification": "بستن اعلان",
+		"tryAgain": "تلاش دوباره"
 	},
 	"updates": {
 		"available": "نسخهٔ {{latestVersion}} از OpenScreen آمادهٔ دریافت است. نسخهٔ فعلی شما {{currentVersion}} است.",
@@ -76,5 +77,8 @@
 	"presenterOverlay": {
 		"interruptedTitle": "ممکن است ضبط دوربین ناقص باشد",
 		"interruptedDescription": "ممکن است قابلیت Presenter Overlay ضبط دوربین را قطع کرده باشد. آن را خاموش کنید و دوباره ضبط کنید."
+	},
+	"usagePing": {
+		"notSaved": "OpenScreen نتوانست این انتخاب را ذخیره کند، بنابراین بدون تغییر ماند."
 	}
 }

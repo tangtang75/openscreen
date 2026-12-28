@@ -179,7 +179,10 @@
 		"noAudioTrack": "Brak ścieżki dźwiękowej",
 		"noAudioTrackHint": "Te multimedia nie mają ścieżki dźwiękowej — nie ma czego transkrybować.",
 		"mediaUnreadableHint": "Nie udało się odczytać dźwięku z tych multimediów. Upewnij się, że OpenScreen ma dostęp do folderu, w którym się znajdują, a następnie wygeneruj ponownie.",
-		"noSpeechDetected": "Nie wykryto mowy"
+		"noSpeechDetected": "Nie wykryto mowy",
+		"recognitionModel": "Model rozpoznawania",
+		"modelTierSmall": "Standardowy (small — najszybszy)",
+		"modelTierTurbo": "Wysoka jakość (large-v3-turbo — lepszy chiński)"
 	},
 	"exportDialog": {
 		"title": "Eksport",

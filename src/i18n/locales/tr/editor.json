@@ -179,7 +179,10 @@
 		"noAudioTrack": "Ses parçası yok",
 		"noAudioTrackHint": "Bu medyada ses parçası yok — metne dökülecek bir şey bulunmuyor.",
 		"mediaUnreadableHint": "Bu medyanın sesi okunamadı. OpenScreen'in bulunduğu klasöre erişebildiğinden emin olun, ardından yeniden oluşturun.",
-		"noSpeechDetected": "Konuşma algılanmadı"
+		"noSpeechDetected": "Konuşma algılanmadı",
+		"recognitionModel": "Tanıma modeli",
+		"modelTierSmall": "Standart (small — en hızlı)",
+		"modelTierTurbo": "Yüksek kalite (large-v3-turbo — daha iyi Çince)"
 	},
 	"exportDialog": {
 		"title": "Dışa Aktar",

@@ -179,7 +179,10 @@
 		"noAudioTrack": "音声トラックがありません",
 		"noAudioTrackHint": "このメディアには音声トラックがないため、文字起こしできません。",
 		"mediaUnreadableHint": "このメディアの音声を読み取れませんでした。OpenScreen が保存先のフォルダーにアクセスできることを確認してから、再生成してください。",
-		"noSpeechDetected": "音声が検出されませんでした"
+		"noSpeechDetected": "音声が検出されませんでした",
+		"recognitionModel": "認識モデル",
+		"modelTierSmall": "標準（small — 最速）",
+		"modelTierTurbo": "高品質（large-v3-turbo — 中国語の精度向上）"
 	},
 	"exportDialog": {
 		"title": "エクスポート",

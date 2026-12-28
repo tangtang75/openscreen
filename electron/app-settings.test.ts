@@ -143,6 +143,29 @@ describe("app settings store", () => {
 		expect(store.getSnapshot().recording.camQuality).toBe("1080p");
 	});
 
+	it("stores the transcription model tier and coerces a stale one on read", () => {
+		const dir = temp();
+		const file = path.join(dir, "recording-settings.json");
+		const store = new AppSettingsStore(dir);
+
+		// Absent → the default tier; the file gains a transcription section only
+		// once the user has actually picked.
+		expect(store.getSnapshot().transcription.modelTier).toBe("small");
+		expect(
+			store.setTranscriptionPreferences({ modelTier: "large-v3-turbo" }).transcription,
+		).toEqual({
+			modelTier: "large-v3-turbo",
+		});
+		expect(JSON.parse(readFileSync(file, "utf8")).transcription).toEqual({
+			modelTier: "large-v3-turbo",
+		});
+
+		// A tier written by a build that no longer ships it reads as the default,
+		// not as a settings-file failure.
+		writeFileSync(file, JSON.stringify({ transcription: { modelTier: "medium" } }), "utf8");
+		expect(store.getSnapshot().transcription.modelTier).toBe("small");
+	});
+
 	it("leaves the camera quality alone when a patch does not mention it", () => {
 		// Every other window writes narrow patches; a camera toggle from the HUD
 		// must not quietly reset the resolution the user picked.

@@ -5,9 +5,11 @@ import { extractMono16kPcm } from "./extractAudio";
 import {
 	alignerPath,
 	cachedAligner,
+	DEFAULT_WHISPER_MODEL_TIER,
 	ensureAligner,
 	ensureModels,
 	modelPaths,
+	whisperModelTierFrom,
 } from "./modelManager";
 import type {
 	SttPhraseSegment,
@@ -16,6 +18,7 @@ import type {
 	SttTranscribeRequest,
 	SttTranscribeResponse,
 	SttWordSegment,
+	WhisperModelTier,
 } from "./transcriptionContract";
 import { WhisperServerManager } from "./whisperServer";
 
@@ -110,9 +113,18 @@ export class SttManager {
 	private modelsBaseDir: string | null = null;
 	private readonly statusSinks = new Set<(event: SttStatusEvent) => void>();
 	private initPromise: Promise<void> | null = null;
+	/** The tier `initPromise` is preparing. Guards the per-tier cache below. */
+	private initTier: WhisperModelTier = DEFAULT_WHISPER_MODEL_TIER;
 	/** Kept from `prepare()` so a chunk retry can respawn a helper that died mid-run. */
 	private modelPath: string | null = null;
 	private vadModelPath: string | null = null;
+	/**
+	 * The tier the running helper was started with. Null until a `prepare()` has
+	 * landed; a switch to a different tier retires the helper first, because
+	 * `WhisperServerManager.start()` early-returns on a live process and would
+	 * otherwise keep the OLD model loaded under a new tier's label.
+	 */
+	private loadedWhisperTier: WhisperModelTier | null = null;
 	/**
 	 * Bumped by `cancel()`. The chunk loop compares it against the value it
 	 * captured on entry, so a cancel that lands after a new run started cannot
@@ -224,21 +236,32 @@ export class SttManager {
 	/**
 	 * Run all one-time setup; cheap to call repeatedly — the `initPromise`
 	 * means the second caller just awaits the same completion.
+	 *
+	 * The cache is PER TIER: a run asking for the other tier must really
+	 * re-prepare (download once, swap the helper), not await the first tier's
+	 * completion. Serialization upstream (the renderer's pump, the MCP waiters,
+	 * and `WhisperServerManager`'s single-flight) means two tiers are never
+	 * prepared concurrently — a tier switch waits for the previous prepare to
+	 * settle first, like every transcription waits for the previous run.
 	 */
-	init(options: SttManagerInitOptions = {}): Promise<void> {
+	init(
+		options: SttManagerInitOptions = {},
+		whisperTier: WhisperModelTier = DEFAULT_WHISPER_MODEL_TIER,
+	): Promise<void> {
 		if (this.shuttingDown) return Promise.reject(cancelledError());
 		if (options.statusSink) this.addStatusSink(options.statusSink);
 		if (options.modelsBaseDir) this.modelsBaseDir = options.modelsBaseDir;
-		if (!this.initPromise) {
-			// A REJECTED init must not be cached. `prepare()` downloads a 264 MB
-			// model on first run, and caching its rejection meant one dropped
-			// connection poisoned the whole app session: every later transcription
-			// — including the retry the UI offers, and every remaining asset in the
-			// auto-transcription queue — awaited the same stale rejection and failed
-			// in milliseconds, with no way back short of quitting the app.
-			// Reconnecting the network changed nothing. Clearing the slot on failure
-			// makes the next attempt a real attempt.
-			this.initPromise = this.prepare().catch((error) => {
+		if (!this.initPromise || this.initTier !== whisperTier) {
+			this.initTier = whisperTier;
+			// A REJECTED init must not be cached. `prepare()` downloads a model on
+			// first run (264 MB small, 574 MB turbo), and caching its rejection meant
+			// one dropped connection poisoned the whole app session: every later
+			// transcription — including the retry the UI offers, and every remaining
+			// asset in the auto-transcription queue — awaited the same stale
+			// rejection and failed in milliseconds, with no way back short of
+			// quitting the app. Reconnecting the network changed nothing. Clearing
+			// the slot on failure makes the next attempt a real attempt.
+			this.initPromise = this.prepare(whisperTier).catch((error) => {
 				this.initPromise = null;
 				throw error;
 			});
@@ -252,11 +275,12 @@ export class SttManager {
 		return this.modelsBaseDir;
 	}
 
-	private async prepare(): Promise<void> {
+	private async prepare(tier: WhisperModelTier): Promise<void> {
 		const modelsDir = this.getModelsDir();
 		this.emit({ phase: "model", model: "whisper", downloadedBytes: 0, totalBytes: 0 });
 		await ensureModels({
 			baseDir: modelsDir,
+			whisperTier: tier,
 			fetcher: fetchThroughChromium,
 			onProgress: (event) => {
 				this.emit({
@@ -269,9 +293,16 @@ export class SttManager {
 		});
 		if (this.shuttingDown) throw cancelledError();
 
-		const paths = modelPaths(modelsDir);
+		const paths = modelPaths(modelsDir, tier);
 		this.modelPath = paths.whisper;
 		this.vadModelPath = paths["silero-vad"];
+		// A tier switch has to retire the helper before starting the new one:
+		// `start()` early-returns on a live process, so without this the first
+		// transcription after a switch would silently run on the OLD model. A
+		// first prepare (nothing loaded yet) skips the stop entirely.
+		if (this.loadedWhisperTier !== null && this.loadedWhisperTier !== tier) {
+			await this.server.stop();
+		}
 		try {
 			await this.server.start({
 				modelPath: paths.whisper,
@@ -285,6 +316,7 @@ export class SttManager {
 			await this.server.shutdown();
 			throw cancelledError();
 		}
+		this.loadedWhisperTier = tier;
 		this.emit({ phase: "transcribe" });
 	}
 
@@ -352,7 +384,9 @@ export class SttManager {
 	}
 
 	async transcribe(req: SttTranscribeRequest): Promise<SttTranscribeResponse> {
-		await this.init();
+		// Coerce, not validate: an unknown tier from a stale renderer or an MCP
+		// client falls back to the default model rather than failing the run.
+		await this.init(undefined, whisperModelTierFrom(req.model));
 
 		const epoch = this.cancelEpoch;
 		this.alignersFailed.clear();

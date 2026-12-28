@@ -78,17 +78,17 @@
 	"fileDialogs": {
 		"saveGif": "ذخیرهٔ خروجی GIF",
 		"saveVideo": "ذخیرهٔ خروجی ویدیو",
-		"selectVideo": "انتخاب فایل ویدیو",
 		"selectAudio": "انتخاب فایل صوتی",
 		"saveProject": "ذخیرهٔ پروژهٔ OpenScreen",
 		"openProject": "باز کردن پروژهٔ OpenScreen",
 		"gifImage": "تصویر GIF",
 		"mp4Video": "ویدیوی MP4",
-		"videoFiles": "فایل‌های ویدیو",
 		"audioFiles": "فایل‌های صوتی",
 		"openscreenProject": "پروژهٔ OpenScreen",
 		"allFiles": "همهٔ فایل‌ها",
-		"selectRecordingsFolder": "انتخاب پوشهٔ ضبط‌ها"
+		"selectRecordingsFolder": "انتخاب پوشهٔ ضبط‌ها",
+		"selectVideoOrImage": "انتخاب ویدیو یا تصویر",
+		"videoAndImageFiles": "ویدیوها و تصاویر"
 	},
 	"recording": {
 		"lowDiskSpace": "فضای کافی برای شروع ضبط وجود ندارد (فقط {{availableMb}} مگابایت آزاد است). فضا خالی کنید یا پوشهٔ دیگری برای ضبط‌ها انتخاب کنید و دوباره امتحان کنید.",

@@ -179,7 +179,10 @@
 		"noAudioTrack": "Sem faixa de áudio",
 		"noAudioTrackHint": "Esta mídia não tem faixa de áudio — não há nada para transcrever.",
 		"mediaUnreadableHint": "Não foi possível ler o áudio desta mídia. Verifique se o OpenScreen tem acesso à pasta onde ela está e gere novamente.",
-		"noSpeechDetected": "Nenhuma fala detectada"
+		"noSpeechDetected": "Nenhuma fala detectada",
+		"recognitionModel": "Modelo de reconhecimento",
+		"modelTierSmall": "Padrão (small — o mais rápido)",
+		"modelTierTurbo": "Alta qualidade (large-v3-turbo — melhor chinês)"
 	},
 	"exportDialog": {
 		"title": "Exportar",
