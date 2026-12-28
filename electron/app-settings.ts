@@ -8,6 +8,8 @@ import {
 } from "../src/hooks/webcamCaptureTarget";
 import type { CursorCaptureMode } from "../src/lib/recordingSession";
 import { renameSyncWithFallback } from "./atomic-rename";
+import { DEFAULT_WHISPER_MODEL_TIER, whisperModelTierFrom } from "./stt/modelManager";
+import type { WhisperModelTier } from "./stt/transcriptionContract";
 
 export interface RecordingPreferences {
 	micEnabled: boolean;
@@ -66,10 +68,26 @@ export const DEFAULT_STAR_PROMPT: StarPromptPreferences = {
 	dismissed: false,
 };
 
+/**
+ * Durable transcription preferences — settings about HOW speech becomes text,
+ * as opposed to the recording preferences above, which are about the take.
+ * Rides every transcription request as `SttTranscribeRequest.model`; this file
+ * only remembers what the user picked.
+ */
+export interface TranscriptionPreferences {
+	/** Which Whisper model transcription runs on. See `WHISPER_MODEL_TIERS`. */
+	modelTier: WhisperModelTier;
+}
+
+export const DEFAULT_TRANSCRIPTION_PREFERENCES: TranscriptionPreferences = {
+	modelTier: DEFAULT_WHISPER_MODEL_TIER,
+};
+
 export interface AppSettingsSnapshot {
 	recording: RecordingPreferences;
 	lastSource: RecordingSourceDescriptor | null;
 	starPrompt: StarPromptPreferences;
+	transcription: TranscriptionPreferences;
 }
 
 type RawSettings = Record<string, unknown>;
@@ -124,6 +142,18 @@ function parseRecording(raw: RawSettings): RecordingPreferences {
 		hideDesktopIcons: bool(raw.hideDesktopIcons, DEFAULT_RECORDING_PREFERENCES.hideDesktopIcons),
 		autoZoomEnabled: bool(raw.autoZoomEnabled, DEFAULT_RECORDING_PREFERENCES.autoZoomEnabled),
 	};
+}
+
+function parseTranscription(raw: RawSettings): TranscriptionPreferences {
+	// `whisperModelTierFrom` coerces an unknown stored tier to the default rather
+	// than throwing: a settings file written by a build that shipped a tier this
+	// one no longer knows must not make the app fail to read its own settings.
+	const value = raw.transcription;
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		return DEFAULT_TRANSCRIPTION_PREFERENCES;
+	}
+	const candidate = value as Record<string, unknown>;
+	return { modelTier: whisperModelTierFrom(candidate.modelTier) };
 }
 
 function parseSource(value: unknown): RecordingSourceDescriptor | null {
@@ -198,7 +228,30 @@ export class AppSettingsStore {
 			recording: parseRecording(raw),
 			lastSource: parseSource(raw.lastSource),
 			starPrompt: parseStarPrompt(raw.starPrompt),
+			transcription: parseTranscription(raw),
 		};
+	}
+
+	setTranscriptionPreferences(patch: Partial<TranscriptionPreferences>): AppSettingsSnapshot {
+		const raw = readRaw(this.userData);
+		const current = parseTranscription(raw);
+		const next = Object.fromEntries(
+			Object.entries(patch).filter(([, value]) => value !== undefined),
+		) as Partial<TranscriptionPreferences>;
+		if (
+			next.modelTier !== undefined &&
+			next.modelTier !== "small" &&
+			next.modelTier !== "large-v3-turbo"
+		) {
+			// Rejected here rather than coerced on read, matching the recording
+			// patch: a bad write is a visible error at its source.
+			throw new TypeError("modelTier is invalid");
+		}
+		atomicWrite(this.userData, {
+			...raw,
+			transcription: { ...current, ...next },
+		});
+		return this.getSnapshot();
 	}
 
 	setRecordingPreferences(patch: Partial<RecordingPreferences>): AppSettingsSnapshot {

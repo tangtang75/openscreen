@@ -571,6 +571,13 @@ interface Window {
 				callback: (event: import("./stt/transcriptionContract").SttStatusEvent) => void,
 			) => () => void;
 		};
+		/** Durable choice of Whisper model tier; rides every transcription request. */
+		transcriptionPrefs: {
+			get: () => Promise<import("./stt/transcriptionContract").WhisperModelTier>;
+			set: (
+				modelTier: import("./stt/transcriptionContract").WhisperModelTier,
+			) => Promise<import("./stt/transcriptionContract").WhisperModelTier>;
+		};
 		// CLI mode (hidden runner windows; see electron/cli/)
 		cliGetRequest: () => Promise<import("../src/lib/cliContracts").CliRequest>;
 		cliProgress: (progress: import("../src/lib/cliContracts").CliProgressEvent) => void;

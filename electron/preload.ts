@@ -27,6 +27,7 @@ import type {
 	SttStatusEvent,
 	SttTranscribeRequest,
 	SttTranscribeResponse,
+	WhisperModelTier,
 } from "./stt/transcriptionContract";
 
 // Asset base URL is passed from the main process via webPreferences.additionalArguments
@@ -703,6 +704,13 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			ipcRenderer.on("stt:status", listener);
 			return () => ipcRenderer.removeListener("stt:status", listener);
 		},
+	},
+	// Durable choice of Whisper model tier; rides every transcription request.
+	transcriptionPrefs: {
+		get: (): Promise<WhisperModelTier> =>
+			ipcRenderer.invoke("get-transcription-prefs") as Promise<WhisperModelTier>,
+		set: (modelTier: WhisperModelTier): Promise<WhisperModelTier> =>
+			ipcRenderer.invoke("set-transcription-prefs", modelTier) as Promise<WhisperModelTier>,
 	},
 	// --- CLI mode (hidden runner windows; see electron/cli/) ---
 	cliGetRequest: (): Promise<import("../src/lib/cliContracts").CliRequest> => {

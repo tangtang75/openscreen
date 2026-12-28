@@ -1,5 +1,9 @@
 import type { TrimRegion } from "@/components/video-editor/types";
-import type { SttWordSegment } from "../../../electron/stt/transcriptionContract";
+import type {
+	SttTranscribeRequest,
+	SttWordSegment,
+	WhisperModelTier,
+} from "../../../electron/stt/transcriptionContract";
 import { segmentsFromStt } from "../ai-edition/transcription/fromStt";
 
 export interface CaptionSegment {
@@ -53,7 +57,9 @@ export interface SttRendererStatus {
 }
 
 interface RendererSttApi {
-	transcribe: (request: { sourcePath: string; language?: string; prompt?: string }) => Promise<{
+	transcribe: (
+		request: Pick<SttTranscribeRequest, "sourcePath" | "language" | "prompt" | "model">,
+	) => Promise<{
 		segments: CaptionSegment[];
 		wordSegments: SttWordSegment[];
 		detectedLanguage: string;
@@ -70,6 +76,8 @@ export interface TranscribeOptions {
 	language?: string;
 	/** Names and terms to bias Whisper toward (the project's vocabulary). */
 	prompt?: string;
+	/** Which Whisper model to run; omit for the app's default tier. */
+	model?: WhisperModelTier;
 }
 
 /**
@@ -116,7 +124,12 @@ export function transcribeSourceFileToSegments(
 	// trimmed leading silence with a peak detector and got false positives on
 	// quiet music intros / room tone. VAD or nothing.
 	return api
-		.transcribe({ sourcePath, language: forcedLanguage, prompt: options?.prompt })
+		.transcribe({
+			sourcePath,
+			language: forcedLanguage,
+			prompt: options?.prompt,
+			...(options?.model ? { model: options.model } : {}),
+		})
 		.then((result) => ({ ...segmentsFromStt(result), detectedLanguage: result.detectedLanguage }))
 		.catch((error: unknown) => {
 			// A run the caller cancelled surfaces as an abort, not as an engine

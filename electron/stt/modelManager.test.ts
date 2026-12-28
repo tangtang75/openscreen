@@ -13,6 +13,8 @@ import {
 	ensureModels,
 	modelPaths,
 	STT_MODELS,
+	WHISPER_MODEL_TIERS,
+	whisperModelTierFrom,
 } from "./modelManager";
 
 describe("modelManager", () => {
@@ -389,5 +391,77 @@ describe("modelManager", () => {
 				CTC_ALIGNERS.fr.expectedSha256 = original;
 			}
 		});
+	});
+});
+
+describe("whisper model tiers", () => {
+	let dir: string;
+	beforeEach(async () => {
+		dir = await mkdtemp(path.join(tmpdir(), "stt-tiers-"));
+	});
+	afterEach(async () => {
+		await rm(dir, { recursive: true, force: true });
+	});
+
+	it("exposes both tiers with pinned URLs, digests, and distinct files", () => {
+		for (const tier of ["small", "large-v3-turbo"] as const) {
+			const file = WHISPER_MODEL_TIERS[tier];
+			expect(file.expectedSha256).toMatch(/^[0-9a-f]{64}$/i);
+			expect(file.approximateBytes).toBeGreaterThan(0);
+			// Same immutable revision as the small model: a digest is only an
+			// invariant while the URL it is checked against cannot move.
+			expect(file.url).toMatch(/\/resolve\/[0-9a-f]{40}\//);
+		}
+		// A tier switch that lands on the same file name would silently keep the
+		// old model; the tiers exist to be different bytes.
+		expect(WHISPER_MODEL_TIERS.small.name).not.toBe(WHISPER_MODEL_TIERS["large-v3-turbo"].name);
+		expect(WHISPER_MODEL_TIERS["large-v3-turbo"].name).toBe("ggml-large-v3-turbo-q5_0.bin");
+	});
+
+	it("whisperModelTierFrom coerces unknown wire values to the default", () => {
+		expect(whisperModelTierFrom(undefined)).toBe("small");
+		expect(whisperModelTierFrom(null)).toBe("small");
+		expect(whisperModelTierFrom("medium")).toBe("small");
+		expect(whisperModelTierFrom("large-v3-turbo")).toBe("large-v3-turbo");
+		expect(whisperModelTierFrom("small")).toBe("small");
+	});
+
+	it("modelPaths resolves the whisper slot per tier, defaulting to small", () => {
+		expect(modelPaths(dir, "large-v3-turbo").whisper).toBe(
+			path.join(dir, "whisper-ggml", "ggml-large-v3-turbo-q5_0.bin"),
+		);
+		expect(modelPaths(dir, "small").whisper).toBe(
+			path.join(dir, "whisper-ggml", "ggml-small-q8_0.bin"),
+		);
+		expect(modelPaths(dir).whisper).toBe(path.join(dir, "whisper-ggml", "ggml-small-q8_0.bin"));
+		// The VAD model is shared by every tier: switching must not retarget it.
+		expect(modelPaths(dir, "large-v3-turbo")["silero-vad"]).toBe(modelPaths(dir)["silero-vad"]);
+	});
+
+	it("ensureModels fetches only the requested tier's file", async () => {
+		const urls: string[] = [];
+		// The payload cannot match the pinned digest, so the run is EXPECTED to
+		// die at the hash check — what the test pins down is WHICH file was
+		// requested, not the bytes themselves.
+		const fetcher: typeof fetch = async (input) => {
+			urls.push(String(input));
+			return new Response("dummy");
+		};
+		await expect(
+			ensureModels({
+				baseDir: dir,
+				only: ["whisper"],
+				whisperTier: "large-v3-turbo",
+				fetcher,
+			}),
+		).rejects.toThrow(/ggml-large-v3-turbo-q5_0\.bin/);
+		expect(urls).toHaveLength(1);
+		expect(urls[0]).toContain("ggml-large-v3-turbo-q5_0.bin");
+		// The same call without a tier stays on the small file.
+		await expect(ensureModels({ baseDir: dir, only: ["whisper"], fetcher })).rejects.toThrow(
+			/ggml-small-q8_0\.bin/,
+		);
+		expect(urls).toHaveLength(2);
+		expect(urls[1]).toContain("ggml-small-q8_0.bin");
 	});
 });

@@ -179,7 +179,10 @@
 		"noAudioTrack": "Keine Audiospur",
 		"noAudioTrackHint": "Dieses Medium hat keine Audiospur — es gibt nichts zu transkribieren.",
 		"mediaUnreadableHint": "Der Ton dieses Mediums konnte nicht gelesen werden. Stelle sicher, dass OpenScreen auf den Ordner zugreifen darf, in dem es liegt, und generiere dann neu.",
-		"noSpeechDetected": "Keine Sprache erkannt"
+		"noSpeechDetected": "Keine Sprache erkannt",
+		"recognitionModel": "Erkennungsmodell",
+		"modelTierSmall": "Standard (small — am schnellsten)",
+		"modelTierTurbo": "Hohe Qualität (large-v3-turbo — besseres Chinesisch)"
 	},
 	"exportDialog": {
 		"title": "Export",

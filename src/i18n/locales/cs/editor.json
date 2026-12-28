@@ -179,7 +179,10 @@
 		"noAudioTrack": "Žádná zvuková stopa",
 		"noAudioTrackHint": "Toto médium nemá zvukovou stopu, takže není co přepisovat.",
 		"mediaUnreadableHint": "Zvuk tohoto média se nepodařilo přečíst. Ověřte, že OpenScreen má přístup ke složce, ve které je uloženo, a pak jej vygenerujte znovu.",
-		"noSpeechDetected": "Žádná řeč nezjištěna"
+		"noSpeechDetected": "Žádná řeč nezjištěna",
+		"recognitionModel": "Model rozpoznávání",
+		"modelTierSmall": "Standardní (small — nejrychlejší)",
+		"modelTierTurbo": "Vysoká kvalita (large-v3-turbo — lepší čínština)"
 	},
 	"exportDialog": {
 		"title": "Export",

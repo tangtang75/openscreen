@@ -36,12 +36,17 @@ vi.mock("./whisperServer", () => {
 });
 
 vi.mock("./modelManager", () => ({
+	DEFAULT_WHISPER_MODEL_TIER: "small",
+	whisperModelTierFrom: (value: unknown) => (value === "large-v3-turbo" ? value : "small"),
 	ensureModels: vi.fn(async () => undefined),
 	ensureAligner: vi.fn(async ({ language }: { language: string }) => `/fake/${language}.gguf`),
 	cachedAligner: vi.fn(async () => null),
 	alignerPath: vi.fn((base: string, language: string): string | null => `${base}/${language}.gguf`),
-	modelPaths: (base: string) => ({
-		whisper: `${base}/whisper-ggml/ggml-small-q8_0.bin`,
+	modelPaths: (base: string, tier?: string) => ({
+		whisper:
+			tier === "large-v3-turbo"
+				? `${base}/whisper-ggml/ggml-large-v3-turbo-q5_0.bin`
+				: `${base}/whisper-ggml/ggml-small-q8_0.bin`,
 	}),
 }));
 
@@ -106,6 +111,60 @@ describe("SttManager", () => {
 		expect(result.backend).toBe("whispercpp-cpu");
 		expect(result.wordSegments).toHaveLength(1);
 		expect(fakeWhisperServer.transcribe).toHaveBeenCalledOnce();
+	});
+
+	it("a run with an explicit tier prepares and starts that tier's model", async () => {
+		const { ensureModels } = await import("./modelManager");
+		const mgr = new SttManager();
+		await mgr.transcribe({
+			samples: new Float32Array(16000),
+			language: "en",
+			model: "large-v3-turbo",
+		});
+		expect(ensureModels).toHaveBeenCalledWith(
+			expect.objectContaining({ whisperTier: "large-v3-turbo" }),
+		);
+		expect(fakeWhisperServer.start).toHaveBeenCalledWith(
+			expect.objectContaining({
+				modelPath: expect.stringContaining("ggml-large-v3-turbo-q5_0.bin"),
+			}),
+		);
+	});
+
+	it("an unknown tier coerces to the default instead of failing the run", async () => {
+		const mgr = new SttManager();
+		// A stale renderer or MCP client may send a tier this build does not ship;
+		// the run must go ahead on the default model.
+		const result = await mgr.transcribe({
+			samples: new Float32Array(16000),
+			model: "medium" as never,
+		});
+		expect(result.wordSegments).toHaveLength(1);
+		expect(fakeWhisperServer.start).toHaveBeenCalledWith(
+			expect.objectContaining({
+				modelPath: expect.stringContaining("ggml-small-q8_0.bin"),
+			}),
+		);
+	});
+
+	it("switching tiers retires the running helper once; staying on a tier does not", async () => {
+		const mgr = new SttManager();
+		await mgr.transcribe({ samples: new Float32Array(16000), language: "en" });
+		expect(fakeWhisperServer.stop).not.toHaveBeenCalled();
+		await mgr.transcribe({
+			samples: new Float32Array(16000),
+			language: "en",
+			model: "large-v3-turbo",
+		});
+		// `start()` early-returns on a live process, so without the stop the
+		// "switch" would keep whispering with the old model under a new label.
+		expect(fakeWhisperServer.stop).toHaveBeenCalledTimes(1);
+		await mgr.transcribe({
+			samples: new Float32Array(16000),
+			language: "en",
+			model: "large-v3-turbo",
+		});
+		expect(fakeWhisperServer.stop).toHaveBeenCalledTimes(1);
 	});
 
 	it("splits a long recording and shifts each chunk's timestamps to absolute time", async () => {

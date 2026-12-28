@@ -104,6 +104,30 @@ export interface SttStatusEvent {
 	rtf?: number;
 }
 
+/**
+ * Which shipped Whisper model a transcription runs on. Both files come from the
+ * same pinned HuggingFace revision; they differ in what they cost and what they
+ * resolve:
+ *
+ * - `small` — the long-standing default (244M params, q8_0, 264 MB). Fastest and
+ *   the smallest download; noticeably weaker on Chinese and accented speech.
+ * - `large-v3-turbo` — large-v3's encoder with a 4-layer decoder (809M params,
+ *   q5_0, 574 MB). Roughly half the word error rate on Chinese at GPU speeds
+ *   still several times faster than real-time; roughly twice small's cost on
+ *   the CPU path.
+ *
+ * Lives in the contract (no runtime imports) so the renderer can offer the
+ * choice without importing the model manager.
+ */
+export type WhisperModelTier = "small" | "large-v3-turbo";
+
+/**
+ * The tier used when a request or a stored preference does not name one. Lives
+ * here rather than in the model manager so the renderer can reference it
+ * without dragging Node-only imports into its bundle.
+ */
+export const DEFAULT_WHISPER_MODEL_TIER: WhisperModelTier = "small";
+
 /** IPC request: renderer → main. */
 export interface SttTranscribeRequest {
 	/**
@@ -132,6 +156,14 @@ export interface SttTranscribeRequest {
 	 * initial prompt on every chunk. Omit or leave blank for none.
 	 */
 	prompt?: string;
+	/**
+	 * Which Whisper model to run (`WhisperModelTier`). Omit or pass an unknown
+	 * value for the default tier — the manager coerces rather than rejects, so a
+	 * stale renderer cannot wedge transcription on a tier this build does not
+	 * ship. Switching tiers mid-session re-downloads (once) and restarts the
+	 * helper; both are reported through the usual `model` status phase.
+	 */
+	model?: WhisperModelTier;
 }
 
 /**

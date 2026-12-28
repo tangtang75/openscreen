@@ -179,7 +179,10 @@
 		"noAudioTrack": "無音訊軌道",
 		"noAudioTrackHint": "此媒體沒有音訊軌道，沒有可轉錄的內容。",
 		"mediaUnreadableHint": "無法讀取此媒體的音訊。請確認 OpenScreen 可以存取它所在的資料夾，然後重新產生。",
-		"noSpeechDetected": "未偵測到語音"
+		"noSpeechDetected": "未偵測到語音",
+		"recognitionModel": "識別模型",
+		"modelTierSmall": "標準（small — 最快）",
+		"modelTierTurbo": "高品質（large-v3-turbo — 中文更準）"
 	},
 	"exportDialog": {
 		"title": "匯出",

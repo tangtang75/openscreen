@@ -31,6 +31,8 @@ import { toast } from "sonner";
 import { create } from "zustand";
 import { toastText as translateToast } from "@/i18n/toastText";
 import { loadUserPreferences, saveUserPreferences } from "@/lib/userPreferences";
+import type { WhisperModelTier } from "../../../../electron/stt/transcriptionContract";
+import { DEFAULT_WHISPER_MODEL_TIER } from "../../../../electron/stt/transcriptionContract";
 import { transcribeAsset } from "../document/transcribe";
 import { applyTranscriptionResult } from "../document/transcript";
 import type { AxcutDocument } from "../schema";
@@ -86,6 +88,15 @@ interface TranscriptionState {
 	 * here, not re-read from storage, so a write that failed cannot quietly turn it back on.
 	 */
 	autoTranscribe: boolean;
+	/**
+	 * Which Whisper model transcription runs on. Null until hydrated from the
+	 * main process's durable preference (once per session, see
+	 * `hydrateTranscriptionModelTier`); a run without a persisted pick would use
+	 * the default tier, so callers treat null the same as the default.
+	 */
+	modelTier: WhisperModelTier | null;
+	/** Switch the model for this and every later run; persists best-effort. */
+	setModelTier: (tier: WhisperModelTier) => void;
 
 	/** Reconcile the queue with a document. Idempotent; safe to call on every document change. */
 	sync: (document: AxcutDocument | null) => void;
@@ -129,6 +140,19 @@ export const useTranscriptionStore = create<TranscriptionState>((set, get) => ({
 	projectId: null,
 	jobs: {},
 	autoTranscribe: loadUserPreferences().autoTranscribe,
+	modelTier: null,
+
+	setModelTier(tier) {
+		set({ modelTier: tier });
+		// Fire-and-forget: the in-memory value is what the next run reads, and a
+		// failed save (disk full, app quitting) is not worth a toast — the next
+		// session falls back to whatever the last successful write held.
+		void window.electronAPI?.transcriptionPrefs
+			?.set(tier)
+			.catch((error: unknown) =>
+				console.warn("[transcription] could not persist the model tier:", error),
+			);
+	},
 
 	sync(document) {
 		if (!document) {
@@ -265,6 +289,28 @@ export const useTranscriptionStore = create<TranscriptionState>((set, get) => ({
 let pumping: Promise<void> | null = null;
 let activeRun: { assetId: string; controller: AbortController } | null = null;
 const settleWaiters = new Map<string, Array<() => void>>();
+
+let modelTierLoad: Promise<void> | null = null;
+
+/**
+ * Load the durable model tier once per session. Every caller awaits the same
+ * load; without the preload bridge (browser tests, dev tooling) it resolves
+ * leaving null, which every consumer reads as the default tier.
+ */
+export function hydrateTranscriptionModelTier(): Promise<void> {
+	if (!modelTierLoad) {
+		const api = window.electronAPI?.transcriptionPrefs;
+		modelTierLoad = api
+			? api
+					.get()
+					.then((tier) => useTranscriptionStore.setState({ modelTier: tier }))
+					.catch((error: unknown) => {
+						console.warn("[transcription] could not load the model tier:", error);
+					})
+			: Promise.resolve();
+	}
+	return modelTierLoad;
+}
 
 function waitForSettle(assetId: string): Promise<void> {
 	return new Promise((resolve) => {
@@ -420,8 +466,14 @@ async function runJob(assetId: string, job: TranscriptionJob): Promise<void> {
 	activeRun = { assetId, controller };
 
 	try {
+		// The tier is a durable app preference read once per session; the first
+		// run of a session must use what the user actually picked, not the null
+		// the store boots with.
+		await hydrateTranscriptionModelTier();
+		const modelTier = useTranscriptionStore.getState().modelTier ?? undefined;
 		const transcript = await transcribeAsset(doc, assetId, {
 			language: job.language,
+			...(modelTier ? { model: modelTier } : {}),
 			signal: controller.signal,
 			// `TranscribeStatus` and `TranscriptionPhase` are the same vocabulary on
 			// purpose (see status.ts), so this no longer needs a cast. `progress`
@@ -566,6 +618,23 @@ export function useAutoTranscription(): void {
 	useEffect(() => {
 		sync(document);
 	}, [document, sync]);
+}
+
+/**
+ * The durable model tier and its setter, for the transcription settings
+ * control. Hydrates on first mount; before that resolves it reports the
+ * default tier, which is also what a run without a persisted pick uses.
+ */
+export function useTranscriptionModelTier(): {
+	tier: WhisperModelTier;
+	setTier: (tier: WhisperModelTier) => void;
+} {
+	const stored = useTranscriptionStore((s) => s.modelTier);
+	const setTier = useTranscriptionStore((s) => s.setModelTier);
+	useEffect(() => {
+		void hydrateTranscriptionModelTier();
+	}, []);
+	return { tier: stored ?? DEFAULT_WHISPER_MODEL_TIER, setTier };
 }
 
 /**

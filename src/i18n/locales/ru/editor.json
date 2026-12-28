@@ -179,7 +179,10 @@
 		"noAudioTrack": "Нет аудиодорожки",
 		"noAudioTrackHint": "В этом медиафайле нет аудиодорожки — расшифровывать нечего.",
 		"mediaUnreadableHint": "Не удалось прочитать звук этого медиафайла. Убедитесь, что у OpenScreen есть доступ к папке, в которой он находится, и создайте расшифровку заново.",
-		"noSpeechDetected": "Речь не обнаружена"
+		"noSpeechDetected": "Речь не обнаружена",
+		"recognitionModel": "Модель распознавания",
+		"modelTierSmall": "Стандартная (small — самая быстрая)",
+		"modelTierTurbo": "Высокое качество (large-v3-turbo — лучше китайский)"
 	},
 	"exportDialog": {
 		"title": "Экспорт",

@@ -216,6 +216,7 @@ import { createNativeMacMidCaptureErrorWatch } from "./nativeMacMidCaptureErrorW
 import { registerRecordingPrefsHandlers } from "./recordingPrefs";
 import { RecordingStreamRegistry, registerRecordingStreamHandlers } from "./recordingStream";
 import { type SelectSourceContext, selectSourceWithOwnership } from "./selectSourceOwnership";
+import { registerTranscriptionPrefsHandlers } from "./transcriptionPrefs";
 
 const PROJECT_FILE_EXTENSION = "openscreen";
 export const SHORTCUTS_FILE = path.join(app.getPath("userData"), "shortcuts.json");
@@ -2426,6 +2427,8 @@ export function registerIpcHandlers(
 			}
 		},
 	);
+
+	registerTranscriptionPrefsHandlers();
 
 	// Asked before every take starts. A disk that fills up mid-take used to be found only
 	// when the take was saved, and the take was lost with it.

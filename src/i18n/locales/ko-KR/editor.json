@@ -179,7 +179,10 @@
 		"noAudioTrack": "오디오 트랙 없음",
 		"noAudioTrackHint": "이 미디어에는 오디오 트랙이 없어 받아쓸 내용이 없습니다.",
 		"mediaUnreadableHint": "이 미디어의 오디오를 읽을 수 없습니다. OpenScreen이 파일이 있는 폴더에 접근할 수 있는지 확인한 후 다시 생성하세요.",
-		"noSpeechDetected": "음성이 감지되지 않음"
+		"noSpeechDetected": "음성이 감지되지 않음",
+		"recognitionModel": "인식 모델",
+		"modelTierSmall": "표준(small — 가장 빠름)",
+		"modelTierTurbo": "고품질(large-v3-turbo — 중국어 정확도 향상)"
 	},
 	"exportDialog": {
 		"title": "내보내기",
