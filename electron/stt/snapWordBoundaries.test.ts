@@ -74,6 +74,24 @@ describe("anchorWordsOnSpeech", () => {
 		);
 	});
 
+	it("keeps the end of a word that spans several stretches instead of clamping it to the first", () => {
+		// A recording where the speaker repeated a sentence: whisper collapsed the
+		// repeat into the first sentence, and that CJK sentence is ONE word
+		// covering both speech stretches (1.09–3.71 and 3.94–7.33). Clamping its
+		// end back to the first offset 3.71 turned the spoken repeat into a false
+		// "[silence 4.1s]" gap between this word and the next.
+		const words = [word("测试一下重新编译的软件", 1.1, 7.0, 1.15), word("下一句", 7.0, 11.3, 7.9)];
+		const speech = [
+			{ startSec: 1.09, endSec: 3.71 },
+			{ startSec: 3.94, endSec: 7.33 },
+			{ startSec: 7.81, endSec: 11.55 },
+		];
+		expect(times(anchorWordsOnSpeech(words, speech))).toEqual([
+			["测试一下重新编译的软件", 1.09, 7.33],
+			["下一句", 7.81, 11.55],
+		]);
+	});
+
 	it("gives a word to the stretch its anchor falls in, the kept tail included", () => {
 		// "b" is anchored in the first stretch's 0.1 s tail: it closes that phrase.
 		// "c" starts in the first stretch (the previous token's end) but is

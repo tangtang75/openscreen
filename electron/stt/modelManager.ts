@@ -107,6 +107,22 @@ export function whisperModelTierFrom(value: unknown): WhisperModelTier {
 	return value === "small" || value === "large-v3-turbo" ? value : DEFAULT_WHISPER_MODEL_TIER;
 }
 
+/**
+ * The tier a shipped model file belongs to, or the default tier when the path
+ * matches no entry (a hand-staged binary, a renamed file). Used to tell the
+ * helper which DTW alignment-head preset to configure: the presets name text
+ * layers, and the wrong one segfaults (see main.cpp).
+ */
+export function whisperTierForModelPath(modelPath: string): WhisperModelTier {
+	const base = path.basename(modelPath);
+	for (const [tier, file] of Object.entries(WHISPER_MODEL_TIERS) as Array<
+		[WhisperModelTier, SttModelFile]
+	>) {
+		if (file.name === base) return tier;
+	}
+	return DEFAULT_WHISPER_MODEL_TIER;
+}
+
 const VAD_REPO = "ggml-org/whisper-vad";
 const VAD_FILE = "ggml-silero-v6.2.0.bin";
 const VAD_REVISION = "9ffd54a1e1ee413ddf265af9913beaf518d1639b";

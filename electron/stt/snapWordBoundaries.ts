@@ -34,8 +34,11 @@ const MIN_WORD_SEC = 0.02;
  * end before it, and still be stretched onto that edge — the calibration knob of
  * the anchoring step. Past it, the word is more likely a neighbour of one
  * whisper dropped, and stretching it over that audio would be a guess. Pulling
- * a word forward to the onset, or cutting it back to where the speech stops,
- * needs no such bound: the VAD says nothing is said outside it.
+ * a word forward to the onset needs no such bound: the VAD says nothing is
+ * said outside it. Cutting back is bounded too: a word that ends well PAST its
+ * stretch spans the speech after it (whisper collapsed a repeated sentence into
+ * one word, and CJK sentences are a single word), so clamping it to this
+ * offset would fabricate a silence gap over audio that was spoken.
  */
 const MAX_ANCHOR_SEC = 1;
 
@@ -156,6 +159,30 @@ function anchorEdges(out: SttWordSegment[], words: HelperWord[], speech: SttVadS
 			}
 		}
 		if (offset - out[last].endSec > MAX_ANCHOR_SEC) continue;
+		// A word can end well PAST this stretch: whisper collapsed repeated speech
+		// into one sentence (CJK has no per-word token split, so a whole sentence
+		// is one word — see main.cpp) and the word now covers the stretches after
+		// this one too. Cutting it back to this offset erased the audio it covered
+		// and the transcript panel rendered the gap as a false "[silence N 秒]".
+		// Close it on the last stretch it covers instead, when that edge is in
+		// reach; otherwise leave whisper's end alone.
+		if (out[last].endSec - offset > MAX_ANCHOR_SEC) {
+			let spanned = -1;
+			for (let k = i + 1; k < speech.length && speech[k].startSec < out[last].endSec; k++) {
+				spanned = k;
+			}
+			if (spanned >= 0) {
+				const tail = speech[spanned].endSec;
+				if (Math.abs(tail - out[last].endSec) <= MAX_ANCHOR_SEC) {
+					out[last].endSec = Math.max(tail, out[last].startSec + MIN_WORD_SEC);
+					for (let j = last + 1; j < out.length && isPunctuation(out[j].word); j++) {
+						out[j].startSec = out[last].endSec;
+						out[j].endSec = out[last].endSec;
+					}
+				}
+			}
+			continue;
+		}
 		out[last].endSec = Math.max(offset, out[last].startSec + MIN_WORD_SEC);
 		for (let j = last + 1; j < out.length && isPunctuation(out[j].word); j++) {
 			out[j].startSec = out[last].endSec;

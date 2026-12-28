@@ -13,6 +13,7 @@ import {
 	parseEmissions,
 } from "./ctcAlign";
 import { resolveBinaryPath } from "./gpuDetector";
+import { whisperTierForModelPath } from "./modelManager";
 import { anchorWordsOnSpeech } from "./snapWordBoundaries";
 import type {
 	SttBackend,
@@ -305,6 +306,13 @@ export class WhisperServerManager {
 				"127.0.0.1",
 				"--threads",
 				String(inferenceThreads()),
+				// The DTW alignment-head preset names text layers, and the wrong one
+				// segfaults the helper on the first decode (see main.cpp): the SMALL
+				// preset addresses layer 6, which large-v3-turbo's 4-layer decoder
+				// does not have. The tier follows the model file, not the setting,
+				// so a manually staged model still launches with a matching preset.
+				"--dtw-aheads",
+				whisperTierForModelPath(options.modelPath),
 			];
 			if (options.vadModelPath && existsSync(options.vadModelPath)) {
 				args.push("--vad-model", options.vadModelPath);
