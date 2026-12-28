@@ -325,6 +325,7 @@ std::string base64(const void* data, size_t n) {
 int main(int argc, char** argv) {
 	std::string model_path;
 	std::string vad_model_path;
+	std::string dtw_aheads;
 	std::string host = "127.0.0.1";
 	bool host_from_flag = false;
 	bool force_cpu = false;
@@ -340,6 +341,7 @@ int main(int argc, char** argv) {
 		else if (a == "--host" && i + 1 < n_args) { host = args[++i]; host_from_flag = true; }
 		else if (a == "--port" && i + 1 < n_args) port = std::atoi(args[++i].c_str());
 		else if (a == "--threads" && i + 1 < n_args) threads = std::atoi(args[++i].c_str());
+		else if (a == "--dtw-aheads" && i + 1 < n_args) dtw_aheads = args[++i];
 		else if (a == "--cpu") force_cpu = true;
 	}
 	// ponytail: prefer env var (matches the prior native STT model env var
@@ -381,6 +383,15 @@ int main(int argc, char** argv) {
 	    " threads=" + std::to_string(threads));
 
 	// ---- Init whisper context with DTW alignment (POC §4.1) ----
+	// DTW alignment heads must match the model's decoder depth: the SMALL preset
+	// names text layer 6, and large-v3-turbo's decoder has only 4 layers —
+	// whisper.cpp logs "aheads_masks_init() failed" and segfaults on the first
+	// decode. The Node wrapper passes --dtw-aheads from the tier it loaded; with
+	// no flag (manual launch), infer from the model file name so a directly-run
+	// helper still works.
+	if (dtw_aheads.empty()) {
+		dtw_aheads = model_path.find("large-v3-turbo") != std::string::npos ? "large-v3-turbo" : "small";
+	}
 	whisper_context_params cparams = whisper_context_default_params();
 	cparams.use_gpu    = !force_cpu; // Parent retries with --cpu if a GPU backend aborts.
 	cparams.flash_attn = false;  // CRITICAL: DTW is silently disabled by v1.9.1
@@ -388,7 +399,14 @@ int main(int argc, char** argv) {
 	                             // /inference handler still runs, but skipping
 	                             // the request is wasted work.
 	cparams.dtw_token_timestamps = true;
-	cparams.dtw_aheads_preset    = WHISPER_AHEADS_SMALL;
+	if (dtw_aheads == "large-v3-turbo") {
+		cparams.dtw_aheads_preset = WHISPER_AHEADS_LARGE_V3_TURBO;
+	} else if (dtw_aheads == "small") {
+		cparams.dtw_aheads_preset = WHISPER_AHEADS_SMALL;
+	} else {
+		std::cerr << "FATAL: unknown --dtw-aheads " << dtw_aheads << std::endl;
+		return 2;
+	}
 	whisper_context* ctx = whisper_init_from_file_with_params(model_path.c_str(), cparams);
 	if (!ctx && cparams.use_gpu) {
 		// Metal/Vulkan allocation can fail transiently when the editor or another
